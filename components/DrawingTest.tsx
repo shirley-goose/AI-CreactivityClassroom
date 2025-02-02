@@ -84,6 +84,28 @@ const NextButton = styled.button`
   }
 `;
 
+// Add new styled component for undo button
+const UndoButton = styled.button`
+  padding: 0.75rem;
+  background: #ff8888;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background 0.2s;
+  margin-bottom: 1rem;
+
+  &:hover {
+    background: #ff6666;
+  }
+
+  &:disabled {
+    background: #cccccc;
+    cursor: not-allowed;
+  }
+`;
+
 // Types
 interface DrawingTestProps {
   onComplete: (drawings: Drawing[]) => void;
@@ -105,6 +127,7 @@ export default function DrawingTest({ onComplete, participantId }: DrawingTestPr
   const [timeLeft, setTimeLeft] = useState(TOTAL_TIME);
   const [title, setTitle] = useState('');
   const [isDrawing, setIsDrawing] = useState(false);
+  const [drawingHistory, setDrawingHistory] = useState<ImageData[]>([]);
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contextRef = useRef<CanvasRenderingContext2D | null>(null);
@@ -121,10 +144,21 @@ export default function DrawingTest({ onComplete, participantId }: DrawingTestPr
     if (!context) return;
 
     context.lineCap = 'round';
-    context.strokeStyle = 'black';
+    context.strokeStyle = 'red';
     context.lineWidth = 2;
     contextRef.current = context;
-  }, []);
+
+    // Load background image
+    const img = new Image();
+    img.src = `/raw/${currentNumber}.png`;
+    img.onload = () => {
+      context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      context.drawImage(img, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      // Save initial state
+      const initialState = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      setDrawingHistory([initialState]);
+    };
+  }, [currentNumber]);
 
   // Timer
   useEffect(() => {
@@ -148,30 +182,6 @@ export default function DrawingTest({ onComplete, participantId }: DrawingTestPr
     return () => clearInterval(timer);
   }, [timeLeft]);
 
-  // 加载背景图
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const context = canvas.getContext('2d');
-    if (!context) return;
-
-    // 加载当前编号对应的背景图
-    const img = new Image();
-    img.src = `/raw/${currentNumber}.png`;
-    img.onload = () => {
-      // 清除画布
-      context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-      // 绘制背景图
-      context.drawImage(img, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-      // 设置红色画笔
-      context.strokeStyle = 'red';
-      context.lineWidth = 2;
-      context.lineCap = 'round';
-      contextRef.current = context;
-    };
-  }, [currentNumber]); // 当图片编号改变时重新加载
-
   const startDrawing = (event: React.MouseEvent<HTMLCanvasElement, MouseEvent>) => {
     const { offsetX, offsetY } = event.nativeEvent;
     contextRef.current?.beginPath();
@@ -187,8 +197,33 @@ export default function DrawingTest({ onComplete, participantId }: DrawingTestPr
   };
 
   const stopDrawing = () => {
+    if (!isDrawing) return;
+    
     contextRef.current?.closePath();
     setIsDrawing(false);
+
+    // Save the current state to history
+    const canvas = canvasRef.current;
+    if (canvas && contextRef.current) {
+      const newState = contextRef.current.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      setDrawingHistory(prev => [...prev, newState]);
+    }
+  };
+
+  const handleUndo = () => {
+    if (drawingHistory.length <= 1) return;
+    
+    const canvas = canvasRef.current;
+    const context = contextRef.current;
+    if (!canvas || !context) return;
+
+    // Remove the last state and get the previous one
+    const newHistory = drawingHistory.slice(0, -1);
+    const previousState = newHistory[newHistory.length - 1];
+    
+    // Restore the previous state
+    context.putImageData(previousState, 0, 0);
+    setDrawingHistory(newHistory);
   };
 
   const handleNext = async () => {
@@ -242,6 +277,12 @@ export default function DrawingTest({ onComplete, participantId }: DrawingTestPr
       <Sidebar>
         <ImageNumber>NO.{currentNumber}</ImageNumber>
         <TimerDisplay>{formatTime(timeLeft)}</TimerDisplay>
+        <UndoButton 
+          onClick={handleUndo}
+          disabled={drawingHistory.length <= 1}
+        >
+          Undo
+        </UndoButton>
         <TitleSection>
           <Label>Title</Label>
           <Input
