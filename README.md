@@ -36,12 +36,12 @@ npm run dev
 
 ### 4. 测试流程
 
-    在网页中按顺序完成测试:
+在网页中按顺序完成测试:
    - 首先输入被试编号
    - 完成Creative Thinking测试（绘画测试）
    - 完成Creative Feeling问卷
 
-    所有测试数据将保存在 `data/[被试编号]` 文件夹中，包括：
+所有测试数据将保存在 `data/[被试编号]` 文件夹中，包括：
    - drawing_1.png 到 drawing_12.png：绘画测试结果
    - titles.txt：绘画标题
    - questionnaire_results.csv：问卷答案
